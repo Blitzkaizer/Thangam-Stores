@@ -63,12 +63,44 @@ export const AuthScreen: React.FC = () => {
 
     setError('');
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      if (otpCode === '1234') {
-        // Log in successfully
+
+    const verifyUserBackend = async () => {
+      try {
+        const origin = window.location.origin;
+        let backendBaseUrl = 'http://localhost:5000';
+        if (origin.includes('localhost:') || origin.includes('127.0.0.1:')) {
+          backendBaseUrl = origin.replace(/:517\d/, ':5000');
+        } else {
+          backendBaseUrl = '';
+        }
+
+        const response = await fetch(`${backendBaseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, phone })
+        });
+        const data = await response.json();
+        
+        if (data.success && data.token) {
+          localStorage.setItem('thangam_token', data.token);
+          login(data.user.name, data.user.phone);
+        } else {
+          setError(data.error || 'Failed to authenticate on backend.');
+        }
+      } catch (err: any) {
+        console.warn('[AuthScreen] Server login failed, falling back to local session:', err.message);
+        // Fallback local session if backend is offline
         login(name, phone);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    setTimeout(() => {
+      if (otpCode === '1234') {
+        verifyUserBackend();
       } else {
+        setLoading(false);
         setError('Aiyyo! Invalid OTP code. Please enter the correct code (Hint: Use 1234).');
         setOtp(['', '', '', '']);
         const firstInput = document.getElementById('otp-0');
@@ -191,9 +223,14 @@ export const AuthScreen: React.FC = () => {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: 30px 24px;
+          padding: 30px 24px 60px 24px;
           background: linear-gradient(180deg, #fdfdfb 0%, #f4f6f4 100%);
           height: 100%;
+          overflow-y: auto;
+          scrollbar-width: none;
+        }
+        .auth-container::-webkit-scrollbar {
+          display: none;
         }
 
         .auth-header {

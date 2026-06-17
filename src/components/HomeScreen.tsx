@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Search, 
@@ -11,15 +11,20 @@ import {
   Plus, 
   Minus, 
   Zap,
-  ArrowLeft,
+  ChevronLeft,
   X,
   Star,
   Check,
   ArrowRight,
-  Home
+  Home,
+  Navigation,
+  ChefHat
 } from 'lucide-react';
 import { TransformationSlider } from './TransformationSlider';
 import { MysteryWheel } from './MysteryWheel';
+
+let savedHomeScrollPos = 0;
+let savedCategoryScrollPos = 0;
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -27,6 +32,7 @@ export const HomeScreen: React.FC = () => {
     products,
     cart,
     cartCount,
+    cartTotal,
     user,
     setScreen,
     setSelectedProductId,
@@ -38,14 +44,115 @@ export const HomeScreen: React.FC = () => {
     isSubscribed,
     setIsSubscribed,
     selectedCategory,
-    setSelectedCategory
+    setSelectedCategory,
+    updateAddress,
+    logout,
+    currentScreen
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+  const [newAddress, setNewAddress] = useState(user?.address || '');
+  const [newPincode, setNewPincode] = useState(user?.pincode || '');
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setNewAddress(user.address);
+      setNewPincode(user.pincode);
+    }
+  }, [user]);
+
+  const getLocality = () => {
+    if (!user || !user.address) return 'Mylapore';
+    const addr = user.address.toLowerCase();
+    if (addr.includes('adyar')) return 'Adyar';
+    if (addr.includes('t. nagar') || addr.includes('t.nagar') || addr.includes('thyagaraya')) return 'T. Nagar';
+    if (addr.includes('velachery')) return 'Velachery';
+    if (addr.includes('nungambakkam')) return 'Nungambakkam';
+    
+    const parts = user.address.split(',');
+    if (parts.length > 1) {
+      return parts[1].trim();
+    }
+    return parts[0].trim();
+  };
+
+  const getNeighborhoodName = () => {
+    if (!user || !user.address) return 'Mylapore';
+    const addr = user.address.toLowerCase();
+    
+    if (addr.includes('mylapore')) return 'Mylapore';
+    if (addr.includes('adyar')) return 'Adyar';
+    if (addr.includes('t. nagar') || addr.includes('t.nagar') || addr.includes('thyagaraya')) return 'T. Nagar';
+    if (addr.includes('velachery')) return 'Velachery';
+    if (addr.includes('nungambakkam')) return 'Nungambakkam';
+    if (addr.includes('teynampet')) return 'Teynampet';
+    if (addr.includes('sholinganallur')) return 'Sholinganallur';
+    if (addr.includes('taramani')) return 'Taramani';
+
+    const parts = user.address.split(',');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.length > 3 && !/^\d+$/.test(trimmed) && !/^\d+/.test(trimmed) && !/flat/i.test(trimmed) && !/block/i.test(trimmed)) {
+        return trimmed;
+      }
+    }
+    return 'Local';
+  };
 
   const [currentPlaceholderIdx, setCurrentPlaceholderIdx] = useState(0);
   const [prevPlaceholderIdx, setPrevPlaceholderIdx] = useState(0);
   const [placeholderAnimating, setPlaceholderAnimating] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const handleCategoryClick = (categoryName: string) => {
+    if (scrollRef.current) {
+      savedHomeScrollPos = scrollRef.current.scrollTop;
+    }
+    savedCategoryScrollPos = 0;
+    setSelectedCategory(categoryName);
+  };
+
+  const handleBackToHome = () => {
+    if (scrollRef.current) {
+      savedCategoryScrollPos = scrollRef.current.scrollTop;
+    }
+    setSelectedCategory(null);
+  };
+
+  useEffect(() => {
+    const targetScroll = selectedCategory ? savedCategoryScrollPos : savedHomeScrollPos;
+    
+    const restoreScroll = () => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = targetScroll;
+      }
+    };
+
+    restoreScroll();
+
+    const timer1 = setTimeout(restoreScroll, 30);
+    const timer2 = setTimeout(restoreScroll, 100);
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    if (!user) {
+      savedHomeScrollPos = 0;
+      savedCategoryScrollPos = 0;
+    }
+  }, [user]);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    const saved = localStorage.getItem('recent_searches');
+    return saved ? JSON.parse(saved) : [];
+  });
   const placeholders = [
     "Search coffee, brown eggs, paneer...",
     "Search fresh paneer...",
@@ -87,11 +194,25 @@ export const HomeScreen: React.FC = () => {
     : [];
 
   // Filter products by selected category
-  const categoryProducts = selectedCategory
-    ? products.filter(p => p.category === selectedCategory)
-    : [];
+  const categoryProducts = selectedCategory === '10 Rs Corner'
+    ? products.filter(p => p.price <= 10 && p.id !== 'sub-gold-membership')
+    : selectedCategory
+      ? products.filter(p => p.category === selectedCategory)
+      : [];
 
   const handleProductClick = (productId: string) => {
+    if (scrollRef.current) {
+      if (selectedCategory) {
+        savedCategoryScrollPos = scrollRef.current.scrollTop;
+      } else {
+        savedHomeScrollPos = scrollRef.current.scrollTop;
+      }
+    }
+    setRecentSearches(prev => {
+      const updated = [productId, ...prev.filter(id => id !== productId)].slice(0, 6);
+      localStorage.setItem('recent_searches', JSON.stringify(updated));
+      return updated;
+    });
     setSelectedProductId(productId);
     setScreen('pdp');
   };
@@ -104,6 +225,7 @@ export const HomeScreen: React.FC = () => {
 
   // Categories visual configuration (giving them emoji icons & warm gradients)
   const categoryMeta: Record<string, { emoji: string; color: string }> = {
+    '10 Rs Corner': { emoji: '🪙', color: '#fff9e6' },
     'Bread, Eggs & Paneer': { emoji: '🥚', color: '#fff9e6' },
     'Cold Drinks & Juices': { emoji: '🥤', color: '#e3f2fd' },
     'Snacks & Munchies': { emoji: '🍿', color: '#fff3e0' },
@@ -123,27 +245,16 @@ export const HomeScreen: React.FC = () => {
   };
 
   return (
-    <div className="home-container animate-fade-in no-scrollbar">
+    <div className={`home-container animate-fade-in no-scrollbar ${cartCount > 0 ? 'has-cart-banner' : ''}`}>
       {/* Top Banner Address / Delivery Countdown */}
       <div className="home-top-bar glass">
         {selectedCategory ? (
           <div className="category-top-nav" style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
             <button 
               className="back-arrow-btn" 
-              onClick={() => setSelectedCategory(null)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--primary-color)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                padding: '4px',
-                marginLeft: '-4px'
-              }}
+              onClick={handleBackToHome}
             >
-              <ArrowLeft size={22} />
+              <ChevronLeft size={20} />
             </button>
             <span className="category-top-title" style={{ fontFamily: 'var(--font-title)', fontSize: '15px', fontWeight: 800, color: 'var(--text-dark)' }}>
               {selectedCategory}
@@ -151,11 +262,11 @@ export const HomeScreen: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="location-section" onClick={() => setSelectedCategory(null)}>
+            <div className="location-section" onClick={() => setIsLocationModalOpen(true)}>
               <MapPin size={18} className="location-pin" />
               <div className="location-text">
                 <span className="location-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  Delivering to Mylapore
+                  Delivering to {getLocality()}
                   {isSubscribed && (
                     <span 
                       style={{ 
@@ -189,54 +300,78 @@ export const HomeScreen: React.FC = () => {
       </div>
 
       {/* Main Scroll Content */}
-      <div className="home-scroll-content no-scrollbar">
+      <div ref={scrollRef} className="home-scroll-content no-scrollbar">
         {/* Search Bar Input */}
         <div className="search-section">
-          <div className="search-bar-wrapper">
+          <div className="search-bar-wrapper" style={{ position: 'relative' }}>
             <Search size={18} className="search-icon" />
-            {searchQuery ? (
-              <input 
-                type="text" 
-                placeholder="" 
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSelectedCategory(null);
-                }}
-                className="home-search-input"
-                autoFocus
-              />
-            ) : (
-              <div className="search-placeholder-area" onClick={() => {
-                const inp = document.querySelector('.home-search-input-hidden') as HTMLInputElement;
-                if (inp) { inp.style.display = 'block'; inp.focus(); }
-              }}>
-                {/* Outgoing text: slides upward and fades out */}
-                {placeholderAnimating && (
-                  <div className="placeholder-slide-wrapper exit-up" key={`prev-${prevPlaceholderIdx}`}>
-                    <span className="placeholder-text">{placeholders[prevPlaceholderIdx]}</span>
+            <input 
+              type="text" 
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedCategory(null);
+              }}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              className="home-search-input"
+              placeholder="" 
+            />
+            {!searchQuery && !isSearchFocused && (
+              <div className="search-placeholder-area" style={{ pointerEvents: 'none', position: 'absolute', left: '34px', right: '16px' }}>
+                {selectedCategory === '10 Rs Corner' ? (
+                  <div className="placeholder-slide-wrapper">
+                    <span className="placeholder-text">Search Dairy Milk, Kurkure, Bourbon...</span>
                   </div>
+                ) : (
+                  <>
+                    {/* Outgoing text: slides upward and fades out */}
+                    {placeholderAnimating && (
+                      <div className="placeholder-slide-wrapper exit-up" key={`prev-${prevPlaceholderIdx}`}>
+                        <span className="placeholder-text">{placeholders[prevPlaceholderIdx]}</span>
+                      </div>
+                    )}
+                    {/* Incoming text: enters from below sliding upward */}
+                    <div className={`placeholder-slide-wrapper ${placeholderAnimating ? 'enter-up' : ''}`} key={`curr-${currentPlaceholderIdx}`}>
+                      <span className="placeholder-text">{placeholders[currentPlaceholderIdx]}</span>
+                    </div>
+                  </>
                 )}
-                {/* Incoming text: enters from below sliding upward */}
-                <div className={`placeholder-slide-wrapper ${placeholderAnimating ? 'enter-up' : ''}`} key={`curr-${currentPlaceholderIdx}`}>
-                  <span className="placeholder-text">{placeholders[currentPlaceholderIdx]}</span>
-                </div>
-                <input 
-                  type="text" 
-                  value=""
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setSelectedCategory(null);
-                  }}
-                  className="home-search-input home-search-input-ghost"
-                />
               </div>
             )}
             {searchQuery && (
-              <button className="clear-search-btn" onClick={() => setSearchQuery('')}>
+              <button className="clear-search-btn" onClick={() => setSearchQuery('')} style={{ zIndex: 10 }}>
                 <X size={16} />
               </button>
             )}
+          </div>
+
+          {/* Recently Searched / Viewed Section */}
+          <div className="recent-searches-container">
+            <h4 className="recent-searches-title">
+              {recentSearches.length > 0 ? "Recently Searched & Viewed" : "Trending Searches"}
+            </h4>
+            <div className="recent-searches-list no-scrollbar">
+              {(() => {
+                const displayIds = recentSearches.length > 0 
+                  ? recentSearches 
+                  : ['sweet-dairymilk-10', 'staple-indiagate', 'paneer-1', 'beverage-nescafe']; // Default trending items
+                
+                return displayIds.map(id => {
+                  const prod = products.find(p => p.id === id);
+                  if (!prod) return null;
+                  return (
+                    <div key={id} className="recent-search-card" onClick={() => handleProductClick(id)}>
+                      <img src={prod.image} alt={prod.name} className="recent-search-img" />
+                      <div className="recent-search-info">
+                        <span className="recent-search-name">{prod.name}</span>
+                        <span className="recent-search-price">₹{prod.price}</span>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
           </div>
         </div>
 
@@ -316,9 +451,17 @@ export const HomeScreen: React.FC = () => {
           <div className="category-browse-container animate-scale-in">
             
             <div className="category-browse-header glass">
-              <span className="cat-browse-emoji">
-                {categoryMeta[selectedCategory]?.emoji || '🛒'}
-              </span>
+              {selectedCategory === '10 Rs Corner' ? (
+                <img 
+                  src="/assets/10rs-coin.png" 
+                  alt="10 Rs Coin" 
+                  className="real-10rs-coin-img-large" 
+                />
+              ) : (
+                <span className="cat-browse-emoji">
+                  {categoryMeta[selectedCategory]?.emoji || '🛒'}
+                </span>
+              )}
               <div>
                 <h2>{selectedCategory}</h2>
                 <p>{categoryProducts.length} Premium items in stock</p>
@@ -445,6 +588,13 @@ export const HomeScreen: React.FC = () => {
                   <button 
                     className="vip-subscribe-btn" 
                     onClick={() => {
+                      if (scrollRef.current) {
+                        if (selectedCategory) {
+                          savedCategoryScrollPos = scrollRef.current.scrollTop;
+                        } else {
+                          savedHomeScrollPos = scrollRef.current.scrollTop;
+                        }
+                      }
                       addToCart('sub-gold-membership');
                       setScreen('cart');
                     }}
@@ -470,9 +620,17 @@ export const HomeScreen: React.FC = () => {
                       key={cat} 
                       className="home-category-card"
                       style={{ background: meta.color }}
-                      onClick={() => setSelectedCategory(cat)} // Now opens category products browse!
+                      onClick={() => handleCategoryClick(cat)} // Now opens category products browse!
                     >
-                      <span className="cat-emoji">{meta.emoji}</span>
+                      {cat === '10 Rs Corner' ? (
+                        <img 
+                          src="/assets/10rs-coin.png" 
+                          alt="10 Rs Coin" 
+                          className="real-10rs-coin-img-small" 
+                        />
+                      ) : (
+                        <span className="cat-emoji">{meta.emoji}</span>
+                      )}
                       <span className="cat-name">{cat}</span>
                     </div>
                   );
@@ -603,32 +761,117 @@ export const HomeScreen: React.FC = () => {
             <div className="delivery-trust-banner glass">
               <Zap size={20} className="trust-zap" />
               <div className="trust-text">
-                <strong>Mylapore Neighborhood Trust Guarantee</strong>
+                <strong>{getNeighborhoodName()} Neighborhood Trust Guarantee</strong>
                 <span>Freshness certified or 100% money back instantly.</span>
               </div>
             </div>
           </>
         )}
-        
-        {/* Extra spacing at bottom to avoid nav overlapping */}
-        <div style={{ height: '130px' }}></div>
       </div>
 
-
+      {/* Floating View Cart Banner (Blinkit/Zepto Style) */}
+      {cartCount > 0 && (
+        <div 
+          className="floating-cart-banner animate-slide-up" 
+          onClick={() => {
+            if (scrollRef.current) {
+              if (selectedCategory) {
+                savedCategoryScrollPos = scrollRef.current.scrollTop;
+              } else {
+                savedHomeScrollPos = scrollRef.current.scrollTop;
+              }
+            }
+            setScreen('cart');
+          }}
+        >
+          <div className="floating-cart-left">
+            <ShoppingBag size={18} style={{ color: 'white' }} />
+            <div className="floating-cart-meta">
+              <span className="floating-cart-count">{cartCount} {cartCount === 1 ? 'item' : 'items'}</span>
+              <span className="floating-cart-price">₹{cartTotal}</span>
+            </div>
+          </div>
+          <div className="floating-cart-right">
+            <span>View Cart</span>
+            <ChevronRight size={16} />
+          </div>
+        </div>
+      )}
 
       {/* Bottom Navigation Bar */}
       <div className="bottom-nav-bar glass">
-        <button className="nav-item active" onClick={() => { setSelectedCategory(null); setSearchQuery(''); setScreen('home'); }}>
+        <button 
+          className={`nav-item ${currentScreen === 'home' && !selectedCategory ? 'active' : ''}`} 
+          onClick={() => {
+            if (scrollRef.current) {
+              if (selectedCategory) {
+                savedCategoryScrollPos = scrollRef.current.scrollTop;
+              } else {
+                savedHomeScrollPos = scrollRef.current.scrollTop;
+              }
+            }
+            setSelectedCategory(null);
+            setSearchQuery('');
+            setScreen('home');
+          }}
+        >
           <Home size={20} />
           <span>Home</span>
         </button>
 
-        <button className="nav-item nav-ai-item" onClick={() => toggleChat(true)}>
-          <div className="nav-ai-glow"></div>
-          <Sparkles size={22} className="ai-icon" />
-          <span>Ask AI Assistant</span>
+        <button 
+          className={`nav-item ${selectedCategory === '10 Rs Corner' ? 'active' : ''}`} 
+          onClick={() => {
+            if (scrollRef.current) {
+              if (selectedCategory) {
+                savedCategoryScrollPos = scrollRef.current.scrollTop;
+              } else {
+                savedHomeScrollPos = scrollRef.current.scrollTop;
+              }
+            }
+            handleCategoryClick('10 Rs Corner');
+            setSearchQuery('');
+            setScreen('home');
+          }}
+        >
+          <span style={{ fontSize: '18px', fontWeight: 900, fontFamily: 'var(--font-title)', lineHeight: '18px' }}>₹10</span>
+          <span>10 Rs Store</span>
         </button>
-        <button className="nav-item cart-nav-item" onClick={() => setScreen('cart')}>
+
+        <button className="nav-item" onClick={() => toggleChat(true)}>
+          <Sparkles size={20} style={{ color: 'var(--accent-dark)' }} />
+          <span>Ask AI</span>
+        </button>
+
+        <button 
+          className={`nav-item ${currentScreen === 'pantry' ? 'active' : ''}`} 
+          onClick={() => {
+            if (scrollRef.current) {
+              if (selectedCategory) {
+                savedCategoryScrollPos = scrollRef.current.scrollTop;
+              } else {
+                savedHomeScrollPos = scrollRef.current.scrollTop;
+              }
+            }
+            setSelectedCategory(null);
+            setSearchQuery('');
+            setScreen('pantry');
+          }}
+        >
+          <ChefHat size={20} />
+          <span>Pantry</span>
+        </button>
+
+        <button className="nav-item cart-nav-item" onClick={() => {
+          if (scrollRef.current) {
+            if (selectedCategory) {
+              savedCategoryScrollPos = scrollRef.current.scrollTop;
+            } else {
+              savedHomeScrollPos = scrollRef.current.scrollTop;
+            }
+          }
+          setScreen('cart');
+        }}>
           <div className="cart-badge-container">
             <ShoppingBag size={20} />
             {cartCount > 0 && <span className="cart-badge-dot">{cartCount}</span>}
@@ -636,6 +879,300 @@ export const HomeScreen: React.FC = () => {
           <span>Cart</span>
         </button>
       </div>
+
+      {/* Location Selection Modal (Bottom Sheet style) */}
+      {isLocationModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsLocationModalOpen(false)}>
+          <div className="modal-content animate-slide-up" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Select Delivery Location</h3>
+              <button className="modal-close" onClick={() => setIsLocationModalOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <p className="modal-subtitle">Select or enter your delivery address to see accurate delivery slots</p>
+            
+            {user && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8f8f8', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)', marginTop: '-8px', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dark)' }}>
+                    👤 Logged in as: <strong>{user.name}</strong> • {user.phone}
+                  </span>
+                 <button 
+                   type="button"
+                   onClick={() => {
+                     logout();
+                     setIsLocationModalOpen(false);
+                   }}
+                   style={{
+                     background: '#ef4444',
+                     color: 'white',
+                     border: 'none',
+                     borderRadius: '4px',
+                     padding: '4px 10px',
+                     fontSize: '10px',
+                     fontWeight: 700,
+                     cursor: 'pointer',
+                     boxShadow: '0 2px 4px rgba(239, 68, 68, 0.2)'
+                   }}
+                 >
+                   Logout
+                 </button>
+               </div>
+             )}
+            
+            <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', paddingBottom: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              
+              {/* GPS Geolocation Action */}
+              <button 
+                type="button"
+                onClick={async () => {
+                  setIsLocating(true);
+                  setLocationError(null);
+                  if (!navigator.geolocation) {
+                    setLocationError("Geolocation is not supported by your browser.");
+                    setIsLocating(false);
+                    return;
+                  }
+                  navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                      try {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        
+                        const origin = window.location.origin;
+                        let backendBaseUrl = 'http://localhost:5000';
+                        if (origin.includes('localhost:') || origin.includes('127.0.0.1:')) {
+                          backendBaseUrl = origin.replace(/:517\d/, ':5000');
+                        } else {
+                          backendBaseUrl = '';
+                        }
+
+                        let dispAddress = '';
+                        let postcode = '';
+
+                        try {
+                          const response = await fetch(`${backendBaseUrl}/api/address/geocoder`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ latitude: lat, longitude: lon })
+                          });
+                          const resData = await response.json();
+                          if (resData.success && resData.data) {
+                            dispAddress = resData.data.rawAddressText;
+                            postcode = resData.data.pincode;
+                          }
+                        } catch (err) {
+                          console.warn('[HomeScreen] Backend geocoder failed, trying Nominatim:', err);
+                        }
+
+                        if (!dispAddress) {
+                          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`);
+                          if (!response.ok) throw new Error("Failed to fetch address");
+                          const data = await response.json();
+                          dispAddress = data.display_name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+                          postcode = data.address?.postcode || '';
+                        }
+                        
+                        setNewAddress(dispAddress);
+                        if (postcode) {
+                          setNewPincode(postcode);
+                        }
+                      } catch {
+                        setLocationError("Could not resolve GPS to address. Please enter manually.");
+                      } finally {
+                        setIsLocating(false);
+                      }
+                    },
+                    () => {
+                      setLocationError("Permission denied or location unavailable. Please enter manually.");
+                      setIsLocating(false);
+                    },
+                    { timeout: 10000 }
+                  );
+                }}
+                disabled={isLocating}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--primary-color)',
+                  color: 'white',
+                  border: 'none',
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  cursor: isLocating ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 10px rgba(0, 180, 137, 0.2)',
+                  transition: 'opacity 0.2s'
+                }}
+              >
+                <Navigation size={16} className={isLocating ? 'animate-spin' : ''} />
+                {isLocating ? 'Detecting Location...' : 'Detect My Location (GPS)'}
+              </button>
+              
+              {locationError && (
+                <div style={{ color: '#d9534f', fontSize: '12px', textAlign: 'center', marginTop: '-8px' }}>
+                  ⚠️ {locationError}
+                </div>
+              )}
+              
+              {/* Divider */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0' }}>
+                <hr style={{ flex: 1, border: 'none', borderTop: '1px solid var(--border-medium)' }} />
+                <span style={{ fontSize: '11px', color: 'var(--text-light)', fontWeight: 500 }}>OR ENTER MANUALLY</span>
+                <hr style={{ flex: 1, border: 'none', borderTop: '1px solid var(--border-medium)' }} />
+              </div>
+              
+              {/* Custom Input Form */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dark)' }}>Delivery Address</label>
+                  <textarea
+                    rows={2}
+                    value={newAddress}
+                    onChange={(e) => setNewAddress(e.target.value)}
+                    placeholder="Enter flat/house no., street name, area..."
+                    style={{
+                      padding: '10px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-medium)',
+                      fontSize: '13px',
+                      fontFamily: 'inherit',
+                      resize: 'none',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <label style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dark)' }}>Pincode</label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={newPincode}
+                    onChange={(e) => setNewPincode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="e.g. 600004"
+                    style={{
+                      padding: '10px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-medium)',
+                      fontSize: '13px',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              </div>
+              
+              {/* Preset Quick Locations */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-light)' }}>Quick Preset Areas (Chennai)</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  {[
+                    { name: 'Mylapore', addr: '14, Luz Church Road, Mylapore, Chennai', pin: '600004' },
+                    { name: 'Adyar', addr: '42, Gandhi Nagar 1st Main Rd, Adyar, Chennai', pin: '600020' },
+                    { name: 'T. Nagar', addr: '8, Usman Road, T. Nagar, Chennai', pin: '600017' },
+                    { name: 'Velachery', addr: '105, Velachery Main Road, Chennai', pin: '600042' }
+                  ].map((loc) => (
+                    <button
+                      key={loc.name}
+                      type="button"
+                      onClick={() => {
+                        setNewAddress(loc.addr);
+                        setNewPincode(loc.pin);
+                      }}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border-medium)',
+                        background: newPincode === loc.pin ? '#e8f5e9' : 'white',
+                        borderColor: newPincode === loc.pin ? 'var(--primary-color)' : 'var(--border-medium)',
+                        color: newPincode === loc.pin ? 'var(--primary-color)' : 'var(--text-dark)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textAlign: 'left'
+                      }}
+                    >
+                      📍 {loc.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Save Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!newAddress.trim()) {
+                    setLocationError("Please enter an address.");
+                    return;
+                  }
+                  if (newPincode.length !== 6) {
+                    setLocationError("Please enter a valid 6-digit pincode.");
+                    return;
+                  }
+
+                  const saveAddressToBackend = async () => {
+                    const token = localStorage.getItem('thangam_token');
+                    if (!token) return;
+                    try {
+                      const origin = window.location.origin;
+                      let backendBaseUrl = 'http://localhost:5000';
+                      if (origin.includes('localhost:') || origin.includes('127.0.0.1:')) {
+                        backendBaseUrl = origin.replace(/:517\d/, ':5000');
+                      } else {
+                        backendBaseUrl = '';
+                      }
+
+                      await fetch(`${backendBaseUrl}/api/address/add`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify({
+                          addressType: 'Home',
+                          latitude: 13.0418,
+                          longitude: 80.2677,
+                          rawAddressText: newAddress,
+                          city: 'Chennai',
+                          state: 'Tamil Nadu',
+                          pincode: newPincode
+                        })
+                      });
+                      console.log('[HomeScreen] Address successfully synced to backend database.');
+                    } catch (err) {
+                      console.error('[HomeScreen] Failed to save address to backend:', err);
+                    }
+                  };
+
+                  saveAddressToBackend();
+                  updateAddress(newAddress, newPincode);
+                  setIsLocationModalOpen(false);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--text-dark)',
+                  color: 'white',
+                  border: 'none',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  marginTop: '4px'
+                }}
+              >
+                Confirm & Save Address
+              </button>
+              
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .home-container {
@@ -656,6 +1193,53 @@ export const HomeScreen: React.FC = () => {
           position: sticky;
           top: 0;
           z-index: 100;
+        }
+
+        .back-arrow-btn {
+          background: #fff;
+          border: 1px solid var(--border-medium);
+          border-radius: 50%;
+          width: 34px;
+          height: 34px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--primary-dark);
+          box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+          cursor: pointer;
+          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+          padding: 0;
+        }
+
+        .back-arrow-btn:hover {
+          background: #f4f4f5;
+          transform: scale(1.08);
+          border-color: var(--primary-color);
+        }
+
+        .back-arrow-btn:active {
+          transform: scale(0.92);
+        }
+
+        .real-10rs-coin-img-large {
+          width: 42px;
+          height: 42px;
+          object-fit: contain;
+          border-radius: 50%;
+          filter: drop-shadow(0 2px 6px rgba(0,0,0,0.15));
+          display: block;
+          flex-shrink: 0;
+        }
+
+        .real-10rs-coin-img-small {
+          width: 28px;
+          height: 28px;
+          object-fit: contain;
+          border-radius: 50%;
+          filter: drop-shadow(0 1px 3px rgba(0,0,0,0.12));
+          display: block;
+          margin: 0 auto 4px auto;
+          flex-shrink: 0;
         }
 
         .location-section {
@@ -712,7 +1296,7 @@ export const HomeScreen: React.FC = () => {
         .home-scroll-content {
           flex: 1;
           overflow-y: auto;
-          padding: 16px;
+          padding: 16px 16px 20px 16px;
           display: flex;
           flex-direction: column;
           gap: 20px;
@@ -752,14 +1336,79 @@ export const HomeScreen: React.FC = () => {
           align-items: center;
         }
 
-        .home-search-input-ghost {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          opacity: 0;
-          cursor: text;
+        .recent-searches-container {
+          margin-top: 12px;
+          animation: fadeIn 0.3s ease;
+        }
+
+        .recent-searches-title {
+          font-family: var(--font-title);
+          font-size: 11px;
+          font-weight: 800;
+          color: var(--text-muted);
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          margin-bottom: 8px;
+        }
+
+        .recent-searches-list {
+          display: flex;
+          gap: 10px;
+          overflow-x: auto;
+          padding-bottom: 4px;
+        }
+
+        .recent-search-card {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          background: white;
+          border: 1px solid var(--border-light);
+          padding: 6px 10px;
+          border-radius: var(--radius-sm);
+          cursor: pointer;
+          transition: all var(--transition-fast);
+          flex-shrink: 0;
+          max-width: 180px;
+        }
+
+        .recent-search-card:hover {
+          border-color: var(--primary-color);
+          background: rgba(13, 92, 58, 0.02);
+        }
+
+        .recent-search-card:active {
+          transform: scale(0.96);
+        }
+
+        .recent-search-img {
+          width: 28px;
+          height: 28px;
+          object-fit: contain;
+          border-radius: 4px;
+        }
+
+        .recent-search-info {
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+          overflow: hidden;
+        }
+
+        .recent-search-name {
+          font-size: 10px;
+          font-weight: 700;
+          color: var(--text-dark);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 110px;
+        }
+
+        .recent-search-price {
+          font-size: 9px;
+          font-weight: 800;
+          color: var(--primary-dark);
         }
 
         .placeholder-slide-wrapper {
@@ -1016,7 +1665,7 @@ export const HomeScreen: React.FC = () => {
           display: flex;
           flex-direction: column;
           gap: 12px;
-          padding-bottom: 120px;
+          padding-bottom: 20px;
         }
 
         .back-to-categories-btn {
@@ -1577,18 +2226,87 @@ export const HomeScreen: React.FC = () => {
           margin-top: 2px;
         }
 
-        .bottom-nav-bar {
+        /* Floating Cart Banner & Padding Adjustments when active */
+        .home-container.has-cart-banner .home-scroll-content {
+          padding-bottom: 80px;
+        }
+
+        .home-container.has-cart-banner .category-browse-container {
+          padding-bottom: 80px;
+        }
+
+        .floating-cart-banner {
           position: absolute;
-          bottom: 0;
-          left: 0;
-          right: 0;
-          height: 64px;
+          bottom: 80px; /* Floats exactly above the 72px bottom nav bar */
+          left: 12px;
+          right: 12px;
+          height: 48px;
+          background: var(--primary-color);
+          border-radius: var(--radius-md);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0 16px;
+          color: white;
+          box-shadow: 0 8px 20px rgba(13, 92, 58, 0.35);
+          z-index: 95;
+          cursor: pointer;
+          transition: transform var(--transition-fast) ease, opacity var(--transition-fast) ease;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .floating-cart-banner:active {
+          transform: scale(0.97);
+        }
+
+        .floating-cart-left {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .floating-cart-meta {
+          display: flex;
+          flex-direction: column;
+          text-align: left;
+        }
+
+        .floating-cart-count {
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          opacity: 0.85;
+          line-height: 1.1;
+        }
+
+        .floating-cart-price {
+          font-family: var(--font-title);
+          font-size: 14px;
+          font-weight: 800;
+          margin-top: 2px;
+          line-height: 1.1;
+        }
+
+        .floating-cart-right {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          font-family: var(--font-title);
+          font-size: 13px;
+          font-weight: 750;
+        }
+
+        .bottom-nav-bar {
+          height: 72px;
+          padding-bottom: 12px;
           display: flex;
           justify-content: space-around;
           align-items: center;
           border-top: 1px solid var(--border-light);
           z-index: 100;
           background: var(--bg-glass);
+          flex-shrink: 0;
         }
 
         .nav-item {
@@ -1597,12 +2315,13 @@ export const HomeScreen: React.FC = () => {
           display: flex;
           flex-direction: column;
           align-items: center;
+          justify-content: center;
           gap: 4px;
           color: var(--text-light);
           cursor: pointer;
           font-size: 9px;
           font-weight: 600;
-          width: 60px;
+          flex: 1;
           transition: color var(--transition-fast);
         }
 
@@ -1610,35 +2329,7 @@ export const HomeScreen: React.FC = () => {
           color: var(--primary-color);
         }
 
-        .nav-ai-item {
-          position: relative;
-          margin-top: -20px;
-        }
 
-        .ai-icon {
-          color: var(--accent-color);
-          fill: var(--accent-color);
-          z-index: 3;
-          animation: float 3s infinite ease-in-out;
-        }
-
-        .nav-ai-glow {
-          position: absolute;
-          width: 50px;
-          height: 50px;
-          border-radius: 50%;
-          background: var(--primary-color);
-          z-index: 1;
-          box-shadow: 0 0 15px var(--primary-glow);
-          border: 2px solid var(--accent-color);
-        }
-
-        .nav-ai-item span {
-          z-index: 3;
-          color: var(--accent-color) !important;
-          font-weight: 700;
-          margin-top: 18px;
-        }
 
         .cart-badge-container {
           position: relative;
@@ -1957,6 +2648,14 @@ export const HomeScreen: React.FC = () => {
           background: rgba(239, 68, 68, 0.08);
           border-color: #ef4444;
           color: #ef4444;
+        }
+
+        @keyframes spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        .animate-spin {
+          animation: spin 1s linear infinite;
         }
       `}</style>
     </div>

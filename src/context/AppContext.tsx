@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import cricketStadium from '../assets/cricket_stadium.jpg';
+import bmwImage from '../assets/BMW.jpg';
 
 // Product type definition with priceTrend metrics
 export interface Product {
@@ -42,6 +43,16 @@ export interface ChatMessage {
   products?: Product[];
 }
 
+// Pantry Item definition
+export interface PantryItem {
+  id: string;
+  name: string;
+  level: number; // 0 to 100
+  productId: string;
+  category: string;
+  unit: string;
+}
+
 // Merchandising Theme definition
 export interface MerchandisingTheme {
   id: 'fit_journey' | 'late_night' | 'brunch_feast';
@@ -61,23 +72,25 @@ interface AppContextType {
   cartCount: number;
   cartTotal: number;
   user: UserProfile | null;
-  currentScreen: 'auth' | 'home' | 'pdp' | 'cart';
+  currentScreen: 'auth' | 'home' | 'pdp' | 'cart' | 'pantry';
   selectedProductId: string | null;
   activeTheme: MerchandisingTheme;
   chatMessages: ChatMessage[];
+  isChatLoading: boolean;
   isChatOpen: boolean;
   pincodeChecked: boolean;
   pincodeError: string | null;
   deliveryMinutes: number;
-  geminiApiKey: string | null;
+  thangamApiKey: string | null;
   isSubscribed: boolean;
   wheelDiscount: number;
   selectedCategory: string | null;
+  pantryItems: PantryItem[];
   
   // Actions
   login: (name: string, phone: string) => void;
   logout: () => void;
-  setScreen: (screen: 'auth' | 'home' | 'pdp' | 'cart') => void;
+  setScreen: (screen: 'auth' | 'home' | 'pdp' | 'cart' | 'pantry') => void;
   setSelectedProductId: (id: string | null) => void;
   addToCart: (productId: string) => void;
   removeFromCart: (productId: string) => void;
@@ -87,10 +100,13 @@ interface AppContextType {
   toggleChat: (open?: boolean) => void;
   sendChatMessage: (text: string) => void;
   verifyPincode: (pincode: string) => boolean;
-  setGeminiApiKey: (key: string | null) => void;
+  setThangamApiKey: (key: string | null) => void;
   setIsSubscribed: (sub: boolean) => void;
   setWheelDiscount: (discount: number) => void;
   setSelectedCategory: (category: string | null) => void;
+  updateAddress: (address: string, pincode?: string) => void;
+  refillPantryItem: (productId: string) => void;
+  refillAllLow: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -909,7 +925,7 @@ const MOCK_PRODUCTS: Product[] = [
     originalPrice: 720,
     rating: 4.8,
     reviewsCount: 1450,
-    image: 'https://www.bbassets.com/media/uploads/p/l/1206016_1-amul-pure-ghee.jpg',
+    image: 'https://www.bbassets.com/media/uploads/p/l/40166278_2-amul-high-aroma-cow-ghee.jpg',
     description: 'Rich, aromatic, and pure cow ghee made from milk fat. Enhances flavor and aroma of home-cooked meals.',
     weight: '1L',
     tags: ['ghee', 'amul', 'oil', 'staples', 'cook']
@@ -1602,6 +1618,19 @@ const MOCK_PRODUCTS: Product[] = [
     weight: '4 Units',
     tags: ['duracell', 'batteries', 'aaa']
   },
+  {
+    id: 'office-bmw-toy',
+    name: 'BMW M8 Coupe Miniature Toy Car',
+    category: 'Home & Office',
+    price: 699,
+    originalPrice: 799,
+    rating: 4.9,
+    reviewsCount: 124,
+    image: bmwImage,
+    description: 'Scale replica model of the BMW M8 Coupe with pull-back motor action and openable doors. Made with durable zinc alloy.',
+    weight: '1 Unit',
+    tags: ['bmw', 'toy', 'car', 'miniature', 'office', 'home']
+  },
 
   // 16. Personal Care (Soap & Paste)
   {
@@ -1772,6 +1801,84 @@ const MOCK_PRODUCTS: Product[] = [
     description: 'Enriched with milk protein formula to make hair thick and healthy.',
     weight: '340ml',
     tags: ['shampoo', 'clinicplus', 'hair', 'personal']
+  },
+  {
+    id: 'snack-lays-10',
+    name: "Lay's India's Magic Masala Chips (₹10)",
+    category: 'Snacks & Munchies',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.8,
+    reviewsCount: 1540,
+    image: 'https://www.bbassets.com/media/uploads/p/l/1208145_5-lays-potato-chips-indias-magic-masala.jpg',
+    description: 'Crispy and wavy potato chips with India\'s magic masala spice. Pocket-friendly ₹10 pack.',
+    weight: '20g',
+    tags: ['snacks', 'lays', 'chips', 'munchies', '10rs']
+  },
+  {
+    id: 'sweet-dairymilk-10',
+    name: 'Cadbury Dairy Milk Chocolate (₹10)',
+    category: 'Sweet Tooth',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.9,
+    reviewsCount: 2420,
+    image: '/assets/dairymilk-10.png',
+    description: 'Classic smooth and creamy milk chocolate bar from Cadbury. Sweet delight for just ₹10.',
+    weight: '12g',
+    tags: ['chocolate', 'sweet', 'cadbury', '10rs']
+  },
+  {
+    id: 'snack-kurkure-10',
+    name: 'Kurkure Masala Munch (₹10)',
+    category: 'Snacks & Munchies',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.7,
+    reviewsCount: 940,
+    image: 'https://www.bbassets.com/media/uploads/p/l/1205616_6-kurkure-namkeen-masala-munch.jpg',
+    description: 'Crunchy puff corn snack with spicy masala blend. Chennai\'s favorite ₹10 teatime crunch.',
+    weight: '20g',
+    tags: ['snacks', 'kurkure', 'munchies', '10rs']
+  },
+  {
+    id: 'bisc-bourbon-10',
+    name: 'Britannia Bourbon Chocolate Cream Biscuits (₹10)',
+    category: 'Bakery & Biscuits',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.8,
+    reviewsCount: 1200,
+    image: 'https://www.bbassets.com/media/uploads/p/l/280474_25-britannia-bourbon-chocolate-cream-biscuits.jpg',
+    description: 'Classic chocolate cream biscuits sprinkled with sugar crystals. Pocket pack for ₹10.',
+    weight: '50g',
+    tags: ['snacks', 'britannia', 'biscuits', 'sweet', '10rs']
+  },
+  {
+    id: 'sweet-kitkat-10',
+    name: 'Nestle KitKat 2-Finger Bar (₹10)',
+    category: 'Sweet Tooth',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.9,
+    reviewsCount: 1840,
+    image: 'https://www.bbassets.com/media/uploads/p/l/40122231_25-nestle-kitkat-share-bag-2-fingers-pack.jpg',
+    description: 'Crispy wafer fingers covered with smooth milk chocolate. Have a break, have a ₹10 KitKat.',
+    weight: '12.8g',
+    tags: ['chocolate', 'sweet', 'nestle', 'kitkat', '10rs']
+  },
+  {
+    id: 'drink-pepsi-10',
+    name: 'Pepsi Cola Soft Drink (₹10)',
+    category: 'Cold Drinks & Juices',
+    price: 10,
+    originalPrice: 10,
+    rating: 4.6,
+    reviewsCount: 650,
+    image: 'https://www.bbassets.com/media/uploads/p/l/40094179_9-pepsi-soft-drink.jpg',
+    description: 'Mini refreshment cup of Pepsi cola. Quench your thirst for only ₹10.',
+    weight: '150ml',
+    tags: ['pepsi', 'drink', 'soda', '10rs']
   }
 ];
 
@@ -1812,10 +1919,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = localStorage.getItem('thangam_user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [currentScreen, setCurrentScreen] = useState<'auth' | 'home' | 'pdp' | 'cart'>(() => {
+  const [currentScreen, setCurrentScreen] = useState<'auth' | 'home' | 'pdp' | 'cart' | 'pantry'>(() => {
     const saved = localStorage.getItem('thangam_user');
     return saved ? 'home' : 'auth';
   });
+
+  useEffect(() => {
+    // Demo purposes: Reset Mystery Wheel spins on app load/refresh
+    localStorage.removeItem('ipl_wheel_spins_left');
+    localStorage.removeItem('ipl_wheel_last_refresh');
+    localStorage.removeItem('ipl_wheel_week_start');
+    localStorage.removeItem('thangam_api_key');
+  }, []);
+
+  const [pantryItems, setPantryItems] = useState<PantryItem[]>([
+    { id: 'p-oil', name: 'Fortune Kachi Ghani Mustard Oil 1L', level: 12, productId: 'masala-fortune', category: 'Masala, Oil & More', unit: '1L' },
+    { id: 'p-rice', name: 'India Gate Super Basmati Rice 1kg', level: 25, productId: 'staple-indiagate', category: 'Atta, Rice & Dal', unit: '1kg' },
+    { id: 'p-atta', name: 'Aashirvaad Superior MP Atta 5kg', level: 82, productId: 'staple-aashirvaad', category: 'Atta, Rice & Dal', unit: '5kg' },
+    { id: 'p-coffee', name: 'Nescafe Classic Instant Coffee 100g', level: 18, productId: 'beverage-nescafe', category: 'Tea & Coffee', unit: '100g' },
+    { id: 'p-oats', name: 'Saffola Masala Oats Classic Masala 500g', level: 35, productId: 'bfast-oats', category: 'Breakfast & Instant Food', unit: '500g' },
+    { id: 'p-biscuit', name: 'Britannia Bourbon Chocolate Cream Biscuits (₹10)', level: 8, productId: 'bisc-bourbon-10', category: 'Bakery & Biscuits', unit: '120g' }
+  ]);
+
+  const refillPantryItem = (productId: string) => {
+    setPantryItems(prev => prev.map(item => 
+      item.productId === productId ? { ...item, level: 100 } : item
+    ));
+    addToCart(productId);
+  };
+
+  const refillAllLow = () => {
+    pantryItems.forEach(item => {
+      if (item.level <= 30) {
+        addToCart(item.productId);
+      }
+    });
+    setPantryItems(prev => prev.map(item => 
+      item.level <= 30 ? { ...item, level: 100 } : item
+    ));
+  };
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [themeId, setThemeId] = useState<'fit_journey' | 'late_night' | 'brunch_feast'>('fit_journey');
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
@@ -1835,19 +1977,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [wheelDiscount, setWheelDiscount] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  const [geminiApiKey, setGeminiApiKeyState] = useState<string | null>(() => {
-    const saved = localStorage.getItem('gemini_api_key');
+  const [thangamApiKey, setThangamApiKeyState] = useState<string | null>(() => {
+    const saved = localStorage.getItem('thangam_api_key');
     if (saved === 'none') return null;
     if (saved) return saved;
-    return import.meta.env.VITE_GEMINI_API_KEY || null;
+    return import.meta.env.VITE_THANGAM_API_KEY || null;
   });
 
-  const setGeminiApiKey = (key: string | null) => {
-    setGeminiApiKeyState(key);
+  const setThangamApiKey = (key: string | null) => {
+    setThangamApiKeyState(key);
     if (key) {
-      localStorage.setItem('gemini_api_key', key);
+      localStorage.setItem('thangam_api_key', key);
     } else {
-      localStorage.setItem('gemini_api_key', 'none');
+      localStorage.setItem('thangam_api_key', 'none');
     }
   };
 
@@ -1877,6 +2019,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       text: 'Vanakkam! I am your Thangam Stores Assistant. How can I help you today? You can say things like "I want to build muscle", "What do you have for a late night party?", or "Show me healthy options!"'
     }
   ]);
+  const [isChatLoading, setIsChatLoading] = useState<boolean>(false);
 
   const activeTheme = THEMES.find(t => t.id === themeId) || THEMES[0];
 
@@ -1902,9 +2045,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('thangam_user');
     setCart([]);
     setCurrentScreen('auth');
+    
+    // Demo purposes: Reset spins on logout
+    localStorage.removeItem('ipl_wheel_spins_left');
+    localStorage.removeItem('ipl_wheel_last_refresh');
+    localStorage.removeItem('ipl_wheel_week_start');
   };
 
-  const setScreen = (screen: 'auth' | 'home' | 'pdp' | 'cart') => {
+  const updateAddress = (address: string, pincode?: string) => {
+    if (user) {
+      const updatedUser = {
+        ...user,
+        address,
+        pincode: pincode || user.pincode
+      };
+      setUser(updatedUser);
+      localStorage.setItem('thangam_user', JSON.stringify(updatedUser));
+    } else {
+      const guestUser = {
+        name: 'Guest User',
+        phone: '',
+        address,
+        pincode: pincode || '600004'
+      };
+      setUser(guestUser);
+      localStorage.setItem('thangam_user', JSON.stringify(guestUser));
+    }
+  };
+
+  const setScreen = (screen: 'auth' | 'home' | 'pdp' | 'cart' | 'pantry') => {
     setCurrentScreen(screen);
   };
 
@@ -1967,6 +2136,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Chatbot NLP Logic
+  const getOfflineChatbotResponse = (query: string): { text: string; productIds: string[] } => {
+    const q = query.toLowerCase();
+    
+    if (q.includes('coffee') || q.includes('tea') || q.includes('bru') || q.includes('nescafe')) {
+      return {
+        text: "Vanakkam! I am currently running in offline backup mode due to high API traffic, but we have premium tea and coffee in stock. Here are some of our popular beverages:",
+        productIds: ['coffee-bru-100', 'tea-redlabel-500', 'coffee-nescafe-classic']
+      };
+    }
+    if (q.includes('idli') || q.includes('dosa') || q.includes('batter') || q.includes('breakfast')) {
+      return {
+        text: "Vanakkam! I am currently running in offline backup mode due to high API traffic, but we have fresh iD Idly Dosa Batter and breakfast items in stock. Here are some favorites:",
+        productIds: ['batter-1', 'eggs-brown-6', 'bread-wibs']
+      };
+    }
+    if (q.includes('milk') || q.includes('egg') || q.includes('paneer') || q.includes('bread') || q.includes('butter')) {
+      return {
+        text: "Vanakkam! I am currently running in offline backup mode due to high API traffic, but we have fresh dairy, bread, and eggs delivered daily to Mylapore. Here are some recommendations:",
+        productIds: ['bread-wibs', 'eggs-brown-6', 'paneer-milky-200', 'butter-amul-100']
+      };
+    }
+    if (q.includes('rice') || q.includes('staple') || q.includes('atta') || q.includes('ghee') || q.includes('oil') || q.includes('dal') || q.includes('mustard')) {
+      return {
+        text: "Vanakkam! I am currently running in offline backup mode due to high API traffic, but we are fully stocked on grains, pulses, and oils in Mylapore. Here are some staples:",
+        productIds: ['ghee-amul', 'atta-fortune-5', 'rice-basmati-5', 'oil-fortune-mustard']
+      };
+    }
+    if (q.includes('snack') || q.includes('chocolate') || q.includes('biscuit') || q.includes('chips') || q.includes('munch') || q.includes('dairymilk') || q.includes('kurkure')) {
+      return {
+        text: "Vanakkam! I am currently running in offline backup mode due to high API traffic, but we have a great selection of snacks and sweet treats. Check these out:",
+        productIds: ['sweet-dairymilk-10', 'chips-lays-magic', 'namkeen-kurkure-masala', 'bisc-bourbon-10']
+      };
+    }
+    
+    return {
+      text: "Vanakkam! I am currently running in offline backup mode due to high API traffic. How can I help you find grocery items? Here are some of our best-selling essentials:",
+      productIds: ['eggs-brown-6', 'paneer-milky-200', 'coffee-bru-100', 'namkeen-kurkure-masala']
+    };
+  };
+
   const sendChatMessage = (text: string) => {
     if (!text.trim()) return;
 
@@ -1978,20 +2187,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setChatMessages(prev => [...prev, userMsg]);
 
-    if (!geminiApiKey) {
+    if (!thangamApiKey) {
+      setIsChatLoading(true);
       setTimeout(() => {
         const botMsg: ChatMessage = {
           id: `bot-offline-${Date.now()}`,
           sender: 'bot',
-          text: 'Vanakkam! I am currently offline because no Gemini API Key is configured yet. Please click the Settings Cog icon ⚙️ in the chatbot header to enter your API key, or add VITE_GEMINI_API_KEY to your .env file.'
+          text: 'Vanakkam! I am currently offline because no Thangam API Key is configured yet. Please click the Settings Cog icon ⚙️ in the chatbot header to enter your API key, or add VITE_THANGAM_API_KEY to your .env file.'
         };
         setChatMessages(prev => [...prev, botMsg]);
+        setIsChatLoading(false);
       }, 500);
       return;
     }
 
-    // Call Gemini API
+    // Call Thangam API
     const fetchBotResponse = async () => {
+      setIsChatLoading(true);
       // 1. Prepare history for context (role 'user' or 'model')
       const history = chatMessages
         .filter(msg => msg.id !== 'welcome')
@@ -2020,11 +2232,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const systemInstruction = 
         `You are 'Uncle AI', the friendly proprietor of Thangam Stores, a neighborhood quick-commerce grocery app located in Mylapore, Chennai. ` +
         `You speak in a warm, welcoming, and helpful South Indian style, using friendly Chennai local references like 'Mylapore', 'Kapaleeshwarar Temple', 'filter coffee', 'sir/madam', and terms of endearment or standard friendly expressions. ` +
+        `Do NOT use slang words like 'Aiyo', 'Aiyyo', or end sentences with 'Pa'. ` +
         `Help the user find grocery and provision items. You must reply strictly in JSON format matching this schema:
 {
   "type": "object",
   "properties": {
-    "text": { "type": "string", "description": "Your friendly conversational chat response in character (under 3 sentences)." },
+    "text": { "type": "string", "description": "Your friendly conversational chat response in character (under 3 sentences). Must NOT contain slang words like 'Aiyo', 'Aiyyo', or end sentences with 'Pa'." },
     "productIds": { "type": "array", "items": { "type": "string" }, "description": "Array of recommended product IDs from the catalog relevant to the query." }
   },
   "required": ["text", "productIds"]
@@ -2035,8 +2248,11 @@ ${JSON.stringify(catalogData)}
 
 Only recommend product IDs that are EXACTLY present in this list. If no products are relevant, return an empty array [].`;
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000); // 4 seconds timeout
+
       try {
-        const apiURL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+        const apiURL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${thangamApiKey}`;
         const response = await fetch(apiURL, {
           method: 'POST',
           headers: {
@@ -2050,8 +2266,10 @@ Only recommend product IDs that are EXACTLY present in this list. If no products
             generationConfig: {
               responseMimeType: "application/json"
             }
-          })
+          }),
+          signal: controller.signal
         });
+        clearTimeout(timeoutId);
 
         if (!response.ok) {
           const errData = await response.json().catch(() => ({}));
@@ -2061,7 +2279,7 @@ Only recommend product IDs that are EXACTLY present in this list. If no products
         const data = await response.json();
         const jsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!jsonText) {
-          throw new Error("No text response received from Gemini API.");
+          throw new Error("No text response received from Thangam API.");
         }
 
         // Parse structured JSON response
@@ -2080,14 +2298,24 @@ Only recommend product IDs that are EXACTLY present in this list. If no products
         };
 
         setChatMessages(prev => [...prev, botMsg]);
+        setIsChatLoading(false);
       } catch (err: any) {
-        console.error("Gemini API Error:", err);
-        const errorMsg: ChatMessage = {
-          id: `bot-err-${Date.now()}`,
+        clearTimeout(timeoutId);
+        console.error("Thangam API Error:", err);
+        
+        // Graceful offline fallback chatbot response
+        const fallback = getOfflineChatbotResponse(text);
+        const recommendedProducts = products.filter(p => fallback.productIds.includes(p.id));
+        
+        const botMsg: ChatMessage = {
+          id: `bot-fallback-${Date.now()}`,
           sender: 'bot',
-          text: `Aiyyo! Connection issues: ${err.message || err}. Please check if your Gemini API key is valid or try again.`
+          text: fallback.text,
+          products: recommendedProducts.length > 0 ? recommendedProducts : undefined
         };
-        setChatMessages(prev => [...prev, errorMsg]);
+        
+        setChatMessages(prev => [...prev, botMsg]);
+        setIsChatLoading(false);
       }
     };
 
@@ -2135,12 +2363,14 @@ Only recommend product IDs that are EXACTLY present in this list. If no products
         selectedProductId,
         activeTheme,
         chatMessages,
+        isChatLoading,
         isChatOpen,
         pincodeChecked,
         pincodeError,
         deliveryMinutes,
-        geminiApiKey,
+        thangamApiKey,
         isSubscribed,
+        pantryItems,
         
         login,
         logout,
@@ -2154,12 +2384,15 @@ Only recommend product IDs that are EXACTLY present in this list. If no products
         toggleChat,
         sendChatMessage,
         verifyPincode,
-        setGeminiApiKey,
+        setThangamApiKey,
         setIsSubscribed,
         wheelDiscount,
         setWheelDiscount,
         selectedCategory,
-        setSelectedCategory
+        setSelectedCategory,
+        updateAddress,
+        refillPantryItem,
+        refillAllLow
       }}
     >
       {children}

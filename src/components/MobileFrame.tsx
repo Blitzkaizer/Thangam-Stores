@@ -158,14 +158,18 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({ children }) => {
         }
 
         .phone-home-indicator-bar {
+          position: absolute;
+          bottom: 0;
+          left: 0;
           height: 20px;
           width: 100%;
           display: flex;
           justify-content: center;
           align-items: center;
-          background: var(--bg-page);
+          background: transparent;
           padding-bottom: 4px;
-          z-index: 999;
+          z-index: 9999;
+          pointer-events: none;
         }
 
         .phone-home-indicator {

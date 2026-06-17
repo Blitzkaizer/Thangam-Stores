@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ArrowLeft, Clock, ShieldCheck, MapPin, AlertCircle, ShoppingBag, Plus, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { ChevronLeft, Clock, ShieldCheck, MapPin, AlertCircle, ShoppingBag, Plus, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { TransformationSlider } from './TransformationSlider';
 
 export const ProductDetailScreen: React.FC = () => {
@@ -77,8 +77,7 @@ export const ProductDetailScreen: React.FC = () => {
       {/* Header Sticky */}
       <div className="pdp-header glass">
         <button className="pdp-back-btn" onClick={handleBack}>
-          <ArrowLeft size={20} style={{ strokeWidth: 2.5 }} />
-          <span>Shop</span>
+          <ChevronLeft size={20} />
         </button>
         <span className="pdp-header-title">{product.category}</span>
         <button className="pdp-cart-btn" onClick={() => setScreen('cart')}>
@@ -105,14 +104,47 @@ export const ProductDetailScreen: React.FC = () => {
             <span className="reviews-count">({product.reviewsCount} reviews from Chennai neighbors)</span>
           </div>
 
-          <div className="pdp-price-row">
-            <div className="pdp-prices">
-              <span className="pdp-price">₹{product.price}</span>
-              <span className="pdp-original-price">₹{product.originalPrice}</span>
+          <div className="pdp-price-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div className="pdp-prices">
+                <span className="pdp-price">₹{product.price}</span>
+                <span className="pdp-original-price">₹{product.originalPrice}</span>
+              </div>
+              <span className="pdp-discount-badge">
+                {Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}% OFF
+              </span>
             </div>
-            <span className="pdp-discount-badge">
-              {Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}% OFF
-            </span>
+
+            {/* PDP Inline Stepper */}
+            {quantity > 0 ? (
+              <div className="stepper-container pdp-inline-stepper animate-scale-in" style={{ width: '120px', height: '38px', background: 'var(--primary-color)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+                <button className="stepper-btn" style={{ flex: 1, height: '100%', border: 'none', background: 'transparent', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} onClick={() => removeFromCart(product.id)}>
+                  <Minus size={14} />
+                </button>
+                <span className="stepper-value" style={{ width: '36px', textAlign: 'center', color: 'white', fontWeight: 700, fontSize: '14px', fontFamily: 'var(--font-title)' }}>{quantity}</span>
+                <button className="stepper-btn" style={{ flex: 1, height: '100%', border: 'none', background: 'transparent', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} onClick={() => addToCart(product.id)}>
+                  <Plus size={14} />
+                </button>
+              </div>
+            ) : (
+              <button 
+                className="btn-primary" 
+                onClick={() => addToCart(product.id)}
+                style={{ 
+                  padding: '8px 16px', 
+                  borderRadius: 'var(--radius-sm)', 
+                  fontSize: '11px', 
+                  fontFamily: 'var(--font-title)', 
+                  fontWeight: 700, 
+                  height: '38px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }}
+              >
+                <Plus size={12} /> ADD
+              </button>
+            )}
           </div>
 
           {/* Koyambedu Wholesale Market Rate Trend Indicator */}
@@ -260,17 +292,27 @@ export const ProductDetailScreen: React.FC = () => {
             })}
           </div>
         </div>
-
-        {/* Bottom spacer */}
-        <div style={{ height: '100px' }}></div>
       </div>
 
       {/* Floating Bottom Add-To-Cart Action Ticker */}
       <div className="pdp-bottom-cta-bar glass animate-slide-up">
-        <div className="cta-price-info">
-          <span className="cta-price-label">Price per unit</span>
-          <span className="cta-price-amt">₹{product.price}</span>
-        </div>
+        <button 
+          className="pdp-view-cart-btn"
+          onClick={() => setScreen('cart')}
+        >
+          <div className="view-cart-content">
+            <ShoppingBag size={18} style={{ strokeWidth: 2.5 }} />
+            <div className="view-cart-text">
+              <span className="view-cart-title">View Cart</span>
+              <span className="view-cart-subtitle">
+                {cart.length > 0 
+                  ? `${cart.reduce((s, i) => s + i.quantity, 0)} items • ₹${cart.reduce((s, i) => s + i.product.price * i.quantity, 0)}` 
+                  : 'Empty'
+                }
+              </span>
+            </div>
+          </div>
+        </button>
 
         {quantity > 0 ? (
           <div className="stepper-container pdp-stepper animate-scale-in">
@@ -310,25 +352,29 @@ export const ProductDetailScreen: React.FC = () => {
         }
 
         .pdp-back-btn {
-          background: transparent;
-          border: none;
-          color: var(--primary-color);
+          background: #fff;
+          border: 1px solid var(--border-medium);
+          color: var(--primary-dark);
+          width: 34px;
+          height: 34px;
+          border-radius: 50%;
           display: flex;
           align-items: center;
-          gap: 6px;
+          justify-content: center;
           cursor: pointer;
-          font-family: var(--font-title);
-          font-weight: 700;
-          font-size: 14px;
-          padding: 6px 10px 6px 0;
-          border-radius: var(--radius-sm);
+          box-shadow: 0 2px 4px rgba(0,0,0,0.02);
           z-index: 9999;
-          pointer-events: auto;
-          transition: transform var(--transition-fast);
+          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .pdp-back-btn:hover {
+          background: #f4f4f5;
+          transform: scale(1.08);
+          border-color: var(--primary-color);
         }
 
         .pdp-back-btn:active {
-          transform: scale(0.95);
+          transform: scale(0.92);
         }
 
         .pdp-cart-btn {
@@ -382,7 +428,7 @@ export const ProductDetailScreen: React.FC = () => {
         .pdp-scroll-content {
           flex: 1;
           overflow-y: auto;
-          padding: 16px;
+          padding: 16px 16px 20px 16px;
           display: flex;
           flex-direction: column;
           gap: 20px;
@@ -739,42 +785,68 @@ export const ProductDetailScreen: React.FC = () => {
 
         /* Bottom Sticky CTA bar styles */
         .pdp-bottom-cta-bar {
-          position: absolute;
-          bottom: 0;
-          left: 0;
-          right: 0;
-          height: 76px;
+          height: 84px;
+          padding-bottom: 12px;
           display: flex;
           justify-content: space-between;
           align-items: center;
-          padding: 0 16px;
+          padding-left: 16px;
+          padding-right: 16px;
           border-top: 1px solid var(--border-light);
           z-index: 1000;
           pointer-events: auto;
           background: var(--bg-glass);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
+          flex-shrink: 0;
         }
 
-        .cta-price-info {
+        .pdp-view-cart-btn {
+          background: rgba(13, 92, 58, 0.08);
+          border: 1px solid rgba(13, 92, 58, 0.15);
+          border-radius: var(--radius-md);
+          padding: 8px 14px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          transition: all var(--transition-fast);
+          max-width: 170px;
+        }
+
+        .pdp-view-cart-btn:active {
+          transform: scale(0.96);
+          background: rgba(13, 92, 58, 0.15);
+        }
+
+        .view-cart-content {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: var(--primary-color);
+          text-align: left;
+        }
+
+        .view-cart-text {
           display: flex;
           flex-direction: column;
         }
 
-        .cta-price-label {
-          font-size: 9px;
-          color: var(--text-light);
+        .view-cart-title {
+          font-family: var(--font-title);
+          font-size: 10px;
+          font-weight: 800;
           text-transform: uppercase;
-          font-weight: 700;
           letter-spacing: 0.5px;
+          line-height: 1.1;
         }
 
-        .cta-price-amt {
-          font-family: var(--font-title);
-          font-size: 18px;
-          font-weight: 800;
+        .view-cart-subtitle {
+          font-size: 11px;
+          font-weight: 700;
           color: var(--text-dark);
-          margin-top: 1px;
+          margin-top: 2px;
+          line-height: 1.1;
+          white-space: nowrap;
         }
 
         .pdp-cta-btn {

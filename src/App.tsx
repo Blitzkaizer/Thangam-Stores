@@ -5,6 +5,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { ProductDetailScreen } from './components/ProductDetailScreen';
 import { CartCheckoutScreen } from './components/CartCheckoutScreen';
+import { PantryScreen } from './components/PantryScreen';
 import { Chatbot } from './components/Chatbot';
 
 const AppContent: React.FC = () => {
@@ -20,6 +21,8 @@ const AppContent: React.FC = () => {
         return <ProductDetailScreen />;
       case 'cart':
         return <CartCheckoutScreen />;
+      case 'pantry':
+        return <PantryScreen />;
       default:
         return <AuthScreen />;
     }

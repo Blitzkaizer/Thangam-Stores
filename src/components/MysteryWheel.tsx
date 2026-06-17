@@ -381,6 +381,20 @@ export const MysteryWheel: React.FC = () => {
           >
             {isSpinning ? "SPINNING THE WONDER..." : spinsLeft <= 0 ? "NO SPINS LEFT" : "HIT A SIX (SPIN)"}
           </button>
+          <button 
+            onClick={() => {
+              localStorage.removeItem('ipl_wheel_spins_left');
+              localStorage.removeItem('ipl_wheel_last_refresh');
+              localStorage.removeItem('ipl_wheel_week_start');
+              checkSpinsRefresh();
+              setSpinResult(null);
+            }}
+            disabled={isSpinning}
+            className="demo-reset-btn"
+            title="Reset spins for demo"
+          >
+            🔄 Reset
+          </button>
         </div>
 
         {isSubscribed ? (
@@ -569,6 +583,44 @@ export const MysteryWheel: React.FC = () => {
 
         .sub-benefit-note.join-prompt strong {
           color: #fef08a;
+        }
+
+        .spin-btn-row {
+          display: flex;
+          gap: 10px;
+          width: 100%;
+        }
+
+        .demo-reset-btn {
+          padding: 10px 16px;
+          border-radius: var(--radius-sm);
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px dashed rgba(255, 255, 255, 0.2);
+          color: #94a3b8;
+          font-family: var(--font-title);
+          font-weight: 700;
+          font-size: 11px;
+          cursor: pointer;
+          transition: all var(--transition-fast);
+          white-space: nowrap;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .demo-reset-btn:hover:not(:disabled) {
+          background: rgba(255, 255, 255, 0.1);
+          color: #f8fafc;
+          border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .demo-reset-btn:active:not(:disabled) {
+          transform: scale(0.95);
+        }
+
+        .demo-reset-btn:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
         }
 
         @keyframes wiggle {

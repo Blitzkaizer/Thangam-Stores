@@ -5,51 +5,40 @@ import { MessageSquare, X, Send, Sparkles, Plus, Check, Settings } from 'lucide-
 export const Chatbot: React.FC = () => {
   const { 
     chatMessages, 
+    isChatLoading,
     isChatOpen, 
     toggleChat, 
     sendChatMessage, 
     addToCart,
     cart,
-    geminiApiKey,
-    setGeminiApiKey
+    thangamApiKey,
+    setThangamApiKey
   } = useApp();
   
   const [input, setInput] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  const [tempKey, setTempKey] = useState(geminiApiKey || '');
+  const [tempKey, setTempKey] = useState(thangamApiKey || '');
 
   useEffect(() => {
-    setTempKey(geminiApiKey || '');
-  }, [geminiApiKey]);
-  const [isTyping, setIsTyping] = useState(false);
+    setTempKey(thangamApiKey || '');
+  }, [thangamApiKey]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll chat to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatMessages, isChatOpen, isTyping]);
+  }, [chatMessages, isChatOpen, isChatLoading]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
     
-    setIsTyping(true);
     sendChatMessage(input);
     setInput('');
-    
-    // Simulate typing indicator turning off when bot responds (matching 800ms timeout in AppContext)
-    setTimeout(() => {
-      setIsTyping(false);
-    }, 800);
   };
 
   const handleQuickPrompt = (prompt: string) => {
-    setIsTyping(true);
     sendChatMessage(prompt);
-    
-    setTimeout(() => {
-      setIsTyping(false);
-    }, 800);
   };
 
   // Check if a product is already in cart to display "Added" state
@@ -58,22 +47,20 @@ export const Chatbot: React.FC = () => {
     return item ? item.quantity : 0;
   };
 
-  if (!isChatOpen) {
-    return (
-      <button 
-        onClick={() => toggleChat(true)} 
-        className="chatbot-fab animate-float"
-        title="Ask Uncle AI"
-      >
-        <Sparkles size={22} className="fab-sparkle" />
-        <MessageSquare size={20} className="fab-icon" />
-        <span className="fab-tooltip">Ask AI</span>
-      </button>
-    );
-  }
-
   return (
-    <div className="chatbot-window glass animate-slide-up">
+    <>
+      {!isChatOpen ? (
+        <button 
+          onClick={() => toggleChat(true)} 
+          className="chatbot-fab animate-float"
+          title="Ask Uncle AI"
+        >
+          <Sparkles size={22} className="fab-sparkle" />
+          <MessageSquare size={20} className="fab-icon" />
+          <span className="fab-tooltip">Ask AI</span>
+        </button>
+      ) : (
+        <div className="chatbot-window glass animate-slide-up">
       {/* Header */}
       <div className="chatbot-header">
         <div className="bot-avatar">
@@ -96,7 +83,7 @@ export const Chatbot: React.FC = () => {
       {showSettings && (
         <div className="chatbot-settings-panel animate-slide-down">
           <div className="settings-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-            <h4 style={{ margin: 0 }}>Google Gemini AI Settings</h4>
+            <h4 style={{ margin: 0 }}>Thangam AI Settings</h4>
             <button 
               onClick={() => setShowSettings(false)} 
               style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center' }}
@@ -105,18 +92,18 @@ export const Chatbot: React.FC = () => {
               <X size={14} />
             </button>
           </div>
-          <p>Provide a Gemini API Key to enable live AI conversation. You can get a free key from <a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+          <p>Provide a Thangam API Key to enable live AI conversation. You can get a free key from <a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
           <div className="settings-input-group">
             <input
               type="password"
-              placeholder="Enter Gemini API Key..."
+              placeholder="Enter Thangam API Key..."
               value={tempKey}
               onChange={(e) => setTempKey(e.target.value)}
               className="settings-input"
             />
             <button 
               onClick={() => {
-                setGeminiApiKey(tempKey.trim() || null);
+                setThangamApiKey(tempKey.trim() || null);
                 setShowSettings(false);
               }}
               className="settings-save-btn"
@@ -124,11 +111,11 @@ export const Chatbot: React.FC = () => {
               Save
             </button>
           </div>
-          {geminiApiKey && (
+          {thangamApiKey && (
             <button 
               onClick={() => {
                 setTempKey('');
-                setGeminiApiKey(null);
+                setThangamApiKey(null);
                 setShowSettings(false);
               }}
               className="settings-clear-btn"
@@ -191,7 +178,7 @@ export const Chatbot: React.FC = () => {
         ))}
 
         {/* Typing Indicator Bubble */}
-        {isTyping && (
+        {isChatLoading && (
           <div className="chat-bubble-wrapper bot animate-fade-in">
             <div className="chat-avatar-mini">T</div>
             <div className="chat-bubble-content">
@@ -239,7 +226,7 @@ export const Chatbot: React.FC = () => {
       <style>{`
         .chatbot-fab {
           position: absolute;
-          bottom: 76px;
+          bottom: 92px;
           right: 20px;
           width: 54px;
           height: 54px;
@@ -293,7 +280,7 @@ export const Chatbot: React.FC = () => {
 
         .chatbot-window {
           position: absolute;
-          bottom: 76px;
+          bottom: 92px;
           right: 16px;
           left: 16px;
           height: 520px;
@@ -738,6 +725,8 @@ export const Chatbot: React.FC = () => {
           margin-top: 2px;
         }
       `}</style>
-    </div>
+        </div>
+      )}
+    </>
   );
 };
